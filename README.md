@@ -135,7 +135,7 @@ The package ids are unchanged; the platform is not. The old prereleases targeted
 
 ```diff
 -<PackageReference Include="FFmpegKit.Net.Video.Mac" Version="6.0.0.1-beta1" />
-+<PackageReference Include="FFmpegKit.Net.Video.Mac" Version="8.1.2.1" />
++<PackageReference Include="FFmpegKit.Net.Video.Mac" Version="8.1.3.1" />
 ```
 
 The namespace is `Ffmpegkit.Mac`. It deliberately does not follow the package name: a namespace rooted at `FFmpegKit` containing a type also called `FFmpegKit` makes `FFmpegKit.Execute(...)` resolve the namespace instead of the class and fail to compile.
@@ -289,7 +289,7 @@ to restore it against. CI compile-checks it against the freshly packed package o
 **Package tests** run anywhere and inspect the packed `.nupkg` files — assembly present for every target framework, all eight xcframeworks with exactly one macOS slice each, manifests consistent with the slices actually shipped, the GPL/LGPL split matching what the binaries contain, the registrar workaround `.targets` present, and nuspec metadata:
 
 ```sh
-./build/BuildNugets.sh                       # produce ./artifacts first
+./build/BuildNugets.sh 8.1.3.1-local.1       # produce ./artifacts first
 dotnet test tests/FFmpegKit.Mac.PackageTests
 FFMPEGKIT_VARIANTS=Video dotnet test tests/FFmpegKit.Mac.PackageTests   # ...or just one variant
 ```

@@ -14,7 +14,7 @@ Prerequisites: macOS with Xcode, .NET 9 **and** 10 SDKs each with the `macos` wo
 
 ```sh
 ./build/FetchXcFrameworks.sh                 # all variants (~1 GB); add "8.1.3 Video" for one
-./build/BuildNugets.sh                       # packs all 8 into ./artifacts (two passes, merged)
+./build/BuildNugets.sh 8.1.3.1-local.1       # packs all 8 into ./artifacts (two passes, merged)
 dotnet test tests/FFmpegKit.Mac.PackageTests
 ./.github/scripts/run-host-tests.sh Video 8.1.3.1-local.1 net9.0-macos15.0
 ```
