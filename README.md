@@ -74,7 +74,7 @@ The first three components name the FFmpeg build the package contains, which is 
 
 A floating range such as `8.1.3.*` therefore always resolves to the newest bindings for that exact FFmpeg build and never crosses onto another one. Pin an exact version instead if you would rather approve every binding update yourself.
 
-> The [iOS](https://github.com/sbokatuk/FFmpegKit.iOS) and [Android](https://github.com/sbokatuk/FFmpegKit.Android) bindings use the same scheme, and currently track the same FFmpeg line — `8.1.3` everywhere. The **binding revisions advance independently**, so the fourth component differs between repositories.
+> The [iOS](https://github.com/sbokatuk/FFmpegKit.iOS) and [Android](https://github.com/sbokatuk/FFmpegKit.Android) bindings use the same scheme and follow the same FFmpeg lines, but each repository moves to a new line in its own release, so for a while they can sit on different FFmpeg versions. The **binding revisions advance independently** too, so the fourth component differs between repositories.
 
 ### Releasing an older line
 
