@@ -3,7 +3,8 @@
 [![NuGet](https://img.shields.io/nuget/v/FFmpegKit.Net.Video.Mac?label=nuget)](https://www.nuget.org/packages/FFmpegKit.Net.Video.Mac)
 [![release](https://github.com/sbokatuk/FFmpegKit.Mac/actions/workflows/release.yml/badge.svg)](https://github.com/sbokatuk/FFmpegKit.Mac/actions/workflows/release.yml)
 [![Targets: net8.0 | net9.0 | net10.0](https://img.shields.io/badge/targets-net8.0%20%7C%20net9.0%20%7C%20net10.0-512BD4)](#installation)
-[![ffmpeg 8.1.2](https://img.shields.io/badge/ffmpeg-8.1.2-632CA6)](#about)
+[![ffmpeg 8.1.3](https://img.shields.io/badge/ffmpeg-8.1.3-632CA6)](#about)
+[![macOS 11.0+](https://img.shields.io/badge/macOS-11.0%2B-lightgrey)](#about)
 [![Licence: MIT AND LGPL-3.0 or GPL-3.0](https://img.shields.io/badge/licence-MIT%20AND%20LGPL--3.0%20or%20GPL--3.0-orange)](#license)
 
 .NET for macOS bindings for the native **FFmpegKit** library.
@@ -17,6 +18,8 @@ Built against the prebuilt Apple binaries from **[sk3llo/ffmpeg_kit_flutter](htt
 This repository contains .NET bindings on top of the FFmpegKit `.xcframework` build, keeping its native **macOS** slice. One project, `src/FFmpegKit.Mac`, produces all eight package variants — the variant is selected with the `FFmpegKitBuildType` MSBuild property.
 
 Packages target `net8.0-macos14.0`, `net9.0-macos15.0` and `net10.0-macos26.0`.
+
+**Apps need macOS 11.0 or later** from `8.1.3.1` on. That is the minimum the FFmpegKit 8.1.3 frameworks themselves declare — upstream raised it from 10.15, both in each framework's `LSMinimumSystemVersion` and in the Intel half of the universal binary (the Apple-silicon half was always 11.0). It only matters for `net8.0-macos` apps: the .NET 9 and 10 macOS SDKs already require 12.0. `8.1.2.2` is the last version for macOS 10.15.
 
 > **These packages supersede the `6.0.0.1-beta1` prereleases published under the same ids.** Those were **Mac Catalyst** bindings (`net*-maccatalyst` target frameworks) generated from arthenica's FFmpeg 6.0 xcframeworks. No live source publishes Catalyst slices any more — arthenica is archived with its release assets deleted — so from `8.1.2.1` on, `FFmpegKit.Net.<Variant>.Mac` means **native macOS** (`net*-macos`, AppKit apps). If you need Catalyst, the old betas remain on nuget.org, frozen at FFmpeg 6.0.
 
@@ -32,7 +35,7 @@ FFmpegKit has several relevant repositories, and only one of them still ships us
 | [`arthenica/ffmpeg-kit-next`](https://github.com/arthenica/ffmpeg-kit-next) | active, the official continuation | none — source only |
 | [`ffmpegkit-maintained/ffmpeg`](https://github.com/ffmpegkit-maintained/ffmpeg) | active community fork | none — **Android `.aar` only**, nothing for Apple platforms |
 | [`ffmpegkit-maintained/ffmpeg-kit-ios-full`](https://github.com/ffmpegkit-maintained/ffmpeg-kit-ios-full) | stale | yes, but FFmpeg **6.0**, `full-gpl` only, no releases or tags to pin |
-| [`sk3llo/ffmpeg_kit_flutter`](https://github.com/sk3llo/ffmpeg_kit_flutter) | active | **yes** — all eight variants, currently `8.1.2` |
+| [`sk3llo/ffmpeg_kit_flutter`](https://github.com/sk3llo/ffmpeg_kit_flutter) | active | **yes** — all eight variants, currently `8.1.3` |
 
 Note that this is *not* the same source as the Android bindings use: [`FFmpegKit.Android`](https://github.com/sbokatuk/FFmpegKit.Android) takes its `.aar` files from `ffmpegkit-maintained/ffmpeg` via Maven Central, and that fork does not build for Apple platforms.
 
@@ -40,7 +43,7 @@ Releases there are tagged `<version>-<variant>` and carry each xcframework as a 
 
 The version is set by `FFmpegKitNativeVersion` in [`Directory.Build.props`](Directory.Build.props), which `FetchXcFrameworks.sh` reads, so the download and the frameworks the project expects cannot drift apart.
 
-The fork currently publishes four FFmpeg lines, each with all eight variants:
+The fork currently publishes five FFmpeg lines, each with all eight variants:
 
 | FFmpeg |
 | --- |
@@ -48,8 +51,11 @@ The fork currently publishes four FFmpeg lines, each with all eight variants:
 | `8.0.0` |
 | `8.1.1` |
 | `8.1.2` |
+| `8.1.3` |
 
 Each xcframework carries an iOS device slice, an iOS simulator slice and a **universal macOS slice** (`macos-arm64_x86_64` — Apple silicon and Intel in one binary). This repository keeps only the macOS slice; the two iOS ones are stripped on download since they cannot be reached from a `net*-macos` binding and would triple the package size. The exact slice names are upstream's to decide and have changed within a version, so the package tests assert the *shape* — exactly one slice, macOS, nothing else — rather than specific names. ([`FFmpegKit.iOS`](https://github.com/sbokatuk/FFmpegKit.iOS) does the mirror image with the same downloads.)
+
+From `8.1.3` upstream also ships a `dSYMs/` directory in every slice, advertised through `DebugSymbolsPath` in each xcframework's `Info.plist`. Both are stripped on download too: they would add about 13 MB per target framework to `FullGpl`, and the macOS SDK never picks them up — it looks for a dSYM *beside* the framework, not under `DebugSymbolsPath` — so a consuming app gains nothing from them. `8.1.2` shipped without them, so the packaged frameworks are shaped as they were before.
 
 Note that **no Mac Catalyst slice is published by any live source** — see the note under [About](#about) about the old Catalyst-based prereleases.
 
@@ -58,7 +64,7 @@ Note that **no Mac Catalyst slice is published by any live source** — see the 
 Package versions are **`<ffmpeg version>.<binding revision>`**:
 
 ```
-8.1.2.1
+8.1.3.1
 └───┬─┘ └┬┘
     │    └─ binding revision — this repository
     └────── FFmpeg version — the native build inside the package
@@ -66,9 +72,9 @@ Package versions are **`<ffmpeg version>.<binding revision>`**:
 
 The first three components name the FFmpeg build the package contains, which is also the version [`FetchXcFrameworks.sh`](build/FetchXcFrameworks.sh) downloads and what upstream tags its releases with. The fourth belongs to this repository and increments whenever the bindings or packaging change while the native binaries stay put — `8.1.2.1` and `8.1.2.2` are the same FFmpeg with different bindings.
 
-A floating range such as `8.1.2.*` therefore always resolves to the newest bindings for that exact FFmpeg build and never crosses onto another one. Pin an exact version instead if you would rather approve every binding update yourself.
+A floating range such as `8.1.3.*` therefore always resolves to the newest bindings for that exact FFmpeg build and never crosses onto another one. Pin an exact version instead if you would rather approve every binding update yourself.
 
-> The [iOS](https://github.com/sbokatuk/FFmpegKit.iOS) and [Android](https://github.com/sbokatuk/FFmpegKit.Android) bindings use the same scheme, and currently track the same FFmpeg line — `8.1.2` everywhere. The **binding revisions advance independently**, so the fourth component differs between repositories.
+> The [iOS](https://github.com/sbokatuk/FFmpegKit.iOS) and [Android](https://github.com/sbokatuk/FFmpegKit.Android) bindings use the same scheme, and currently track the same FFmpeg line — `8.1.3` everywhere. The **binding revisions advance independently**, so the fourth component differs between repositories.
 
 ### Releasing an older line
 
@@ -121,7 +127,7 @@ Install the package via NuGet. There are various packages depending on what you 
 | FFmpegKit.Net.MinGpl.Mac | [![NuGet](https://img.shields.io/nuget/v/FFmpegKit.Net.MinGpl.Mac.svg?label=NuGet)](https://www.nuget.org/packages/FFmpegKit.Net.MinGpl.Mac) |
 | FFmpegKit.Net.Video.Mac | [![NuGet](https://img.shields.io/nuget/v/FFmpegKit.Net.Video.Mac.svg?label=NuGet)](https://www.nuget.org/packages/FFmpegKit.Net.Video.Mac) |
 
-A package version is its FFmpeg version plus a binding revision — see [Versioning](#versioning). `8.1.2.*` floats to the newest bindings for FFmpeg `8.1.2` without ever crossing onto another FFmpeg build.
+A package version is its FFmpeg version plus a binding revision — see [Versioning](#versioning). `8.1.3.*` floats to the newest bindings for FFmpeg `8.1.3` without ever crossing onto another FFmpeg build.
 
 ### Migrating from the `6.0.0.1-beta1` prereleases
 
@@ -219,13 +225,13 @@ Python 3 is also needed, for the xcframework slice stripping and the package mer
 ```sh
 ./build/FetchXcFrameworks.sh          # downloads the xcframeworks (~1 GB for all eight)
 ./build/BuildNugets.sh                # packs all 8 variants into ./artifacts
-./build/BuildNugets.sh 8.1.2-rc.1     # ...or with an explicit package version
+./build/BuildNugets.sh 8.1.3.1-local.1 # ...or with an explicit package version
 ```
 
 `FetchXcFrameworks.sh` reads the FFmpegKit version from `FFmpegKitNativeVersion` in `Directory.Build.props`, the same property the `.csproj` uses to locate the frameworks, so the two cannot drift apart. Pass a version to override it, and a variant to fetch just one:
 
 ```sh
-./build/FetchXcFrameworks.sh 8.1.2 Video
+./build/FetchXcFrameworks.sh 8.1.3 Video
 ```
 
 ### A single variant
@@ -270,7 +276,7 @@ It references the packed `FFmpegKit.Net.Full.Mac` (LGPL, deliberately not a `-gp
 `./artifacts` through the local feed in `NuGet.config` - build the packages first:
 
 ```sh
-./build/FetchXcFrameworks.sh 8.1.2 Full
+./build/FetchXcFrameworks.sh 8.1.3 Full
 dotnet pack src/FFmpegKit.Mac/FFmpegKit.Mac.csproj -c Release -p:FFmpegKitBuildType=Full -o artifacts
 dotnet build samples/FFmpegKit.Mac.Example/FFmpegKit.Mac.Example.csproj
 ```
@@ -291,7 +297,7 @@ FFMPEGKIT_VARIANTS=Video dotnet test tests/FFmpegKit.Mac.PackageTests   # ...or 
 **Host smoke tests** build an app against the packed package and run real FFmpeg commands directly on this Mac — macOS is the target platform, so no simulator or device is involved:
 
 ```sh
-./.github/scripts/run-host-tests.sh Video 8.1.2.1 net9.0-macos15.0
+./.github/scripts/run-host-tests.sh Video 8.1.3.1-local.1 net9.0-macos15.0
 ```
 
 ## CI
@@ -307,4 +313,4 @@ Note that prereleases pushed to nuget.org cannot be deleted, only unlisted — e
 
 ### Package size
 
-The single universal macOS slice keeps packages well clear of nuget.org's **250 MB** limit (`Video` carries ~20 MB of payload per target framework). If a future FFmpegKit release grows the binaries enough to threaten that line, the options are to drop the (end-of-life) `net8.0-macos` target, or to thin the universal slice to `arm64` only — which costs support for Intel Macs.
+The single universal macOS slice keeps packages well clear of nuget.org's limit of **262,144,000 bytes** (250 MiB): `8.1.3.1` packs `FullGpl` to 128,628,497 bytes and `Video` to 66,898,845, with upstream's dSYMs stripped (keeping them would add about 39 MB to `FullGpl`). If a future FFmpegKit release grows the binaries enough to threaten that line, the options are to drop the (end-of-life) `net8.0-macos` target, or to thin the universal slice to `arm64` only — which costs support for Intel Macs.
