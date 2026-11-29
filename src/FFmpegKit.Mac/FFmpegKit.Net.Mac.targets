@@ -1,22 +1,80 @@
 <Project>
 
   <!--
-    Imported into consuming apps from build/ and buildTransitive/ in the package.
+    Imported into consuming apps from build/ and buildTransitive/ in the package. It picks the
+    registrar for apps that have not chosen one themselves, by how much the app trims. Set
+    <Registrar> in the app project to override it.
 
-    The .NET macOS SDK defaults Release builds on CoreCLR to Registrar=managed-static, which
-    fails at runtime for every ObjC class in this binding with
+    Nothing trimmed - the macOS SDK's default, and what the sample and the host tests build:
+    partial-static. From the .NET 9 SDK on, Release builds on CoreCLR default to
+    Registrar=managed-static, which fails at runtime for every ObjC class in this binding with
 
         Could not find the type 'ObjCRuntime.__Registrar__' in the assembly 'FFmpegKit.Net.<Variant>.Mac'
 
-    because the managed static registrar never rewrites the NuGet-delivered binding assembly with
-    the per-assembly lookup type it then expects. partial-static - the precompiled registrar for
-    the platform assembly plus dynamic registration for everything else - handles the binding
-    correctly (verified by tests/FFmpegKit.Mac.HostTests) and is the SDK's own long-standing
-    default for other configurations. Only applied when the app has not chosen a registrar
-    itself: set <Registrar> in the app project to override this.
+    wherever dotnet/macios#21636 is not fixed - the .NET 9 SDK's net9.0-macos15.0 pack, for one,
+    and managed-static chosen by hand on the .NET 8 SDK fails the same way. The managed static
+    registrar may not add that per-assembly lookup type to an assembly ILLink does not trim, and
+    an untrimmed app leaves the NuGet-delivered binding assembly alone. partial-static - the
+    registrar the SDK precompiled for the platform assembly, plus dynamic registration for
+    everything else - handles the binding correctly (verified by tests/FFmpegKit.Mac.HostTests)
+    and is what the SDK itself picks for untrimmed Debug builds.
+
+    Everything trimmed (TrimMode=full, which `dotnet new macos` sets for Release): the SDK's own
+    choice - managed-static in Release from the .NET 9 SDK on, static in the .NET 8 one. Every
+    assembly goes through ILLink, the binding included, so managed-static works (the trimmed
+    host-test legs in CI prove it). partial-static does not: the precompiled registrar
+    (Microsoft.macOS.registrar.*.a) is built against the whole, untrimmed platform assembly. It
+    finds Microsoft.macOS.dll's types by metadata token, and declares Objective-C subclasses of
+    CIFilter for the strongly typed CoreImage filters. Once ILLink trims the platform assembly,
+    the SDK links only the frameworks whose types survived, so an app that uses no CoreImage fails
+    to link with
+
+        Undefined symbols: "_OBJC_CLASS_$_CIFilter", referenced from ... Microsoft.macOS.registrar.coreclr.a
+
+    and linking CoreImage in by hand only gets as far as an app that starts and never calls its
+    application delegate, because the tokens no longer match. That is why the SDK only picks
+    partial-static when no assembly is trimmed - and why forcing it regardless, as this file used
+    to, broke every Release build of a template app.
+
+    Partly trimmed (TrimMode=partial or LinkMode=SdkOnly: the platform assembly is trimmed, the
+    binding is not) in Release: static. partial-static fails as above, and managed-static fails
+    as for an untrimmed app wherever dotnet/macios#21636 is not fixed - the .NET 9 SDK's
+    net9.0-macos15.0 pack, for one. static, the long-standing registrar that generates native
+    code for every assembly at build time and the .NET 8 SDK's default here, works on all of
+    them. Debug builds keep the SDK's choice (dynamic once anything is trimmed), which works.
+
+    How much is trimmed is only known once the SDK has worked out its link mode
+    (_ComputeLinkMode), which is after this file is imported, so the choice is made in a target
+    rather than at evaluation. It runs immediately before the SDK reads the registrar:
+    SelectRegistrar from the .NET 9 macOS SDK on, _ComputeLinkerFeatures in the .NET 8 one, which
+    has no SelectRegistrar. Neither runs when a class library builds, so neither does this.
   -->
-  <PropertyGroup>
-    <Registrar Condition=" '$(Registrar)' == '' ">partial-static</Registrar>
-  </PropertyGroup>
+  <Target Name="_FFmpegKitNetMacSelectRegistrar"
+          BeforeTargets="SelectRegistrar;_ComputeLinkerFeatures"
+          DependsOnTargets="_ComputeLinkMode"
+          Condition=" '$(Registrar)' == '' ">
+    <PropertyGroup>
+      <!-- The trim mode the link mode resolves to, the way the SDK resolves it. -->
+      <_FFmpegKitNetMacTrimMode Condition=" '$(_LinkMode)' == 'None' ">copy</_FFmpegKitNetMacTrimMode>
+      <_FFmpegKitNetMacTrimMode Condition=" '$(_LinkMode)' == 'SdkOnly' ">partial</_FFmpegKitNetMacTrimMode>
+      <_FFmpegKitNetMacTrimMode Condition=" '$(_LinkMode)' == 'Full' ">full</_FFmpegKitNetMacTrimMode>
+      <_FFmpegKitNetMacTrimMode Condition=" '$(_LinkMode)' == 'TrimMode' ">$(TrimMode)</_FFmpegKitNetMacTrimMode>
+
+      <!--
+        Whether anything is trimmed: the SDK's own answer where it already has one
+        (_ComputeLinkMode sets _AreAnyAssembliesTrimmed from the .NET 9 macOS SDK on). The .NET 8
+        SDK computes it only after this point, so work it out the same way it does: nothing is
+        trimmed when the trim mode is 'copy' and no assembly overrides it with anything else.
+      -->
+      <_FFmpegKitNetMacAnyTrimmed>$(_AreAnyAssembliesTrimmed)</_FFmpegKitNetMacAnyTrimmed>
+      <_FFmpegKitNetMacAssembliesWithCustomTrimMode>@(ManagedAssemblyToLink->HasMetadata('TrimMode')->Count())</_FFmpegKitNetMacAssembliesWithCustomTrimMode>
+      <_FFmpegKitNetMacAssembliesWithCopyTrimMode>@(ManagedAssemblyToLink->WithMetadataValue('TrimMode', 'copy')->Count())</_FFmpegKitNetMacAssembliesWithCopyTrimMode>
+      <_FFmpegKitNetMacAnyTrimmed Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' == '' And '$(_FFmpegKitNetMacTrimMode)' == 'copy' And '$(_FFmpegKitNetMacAssembliesWithCustomTrimMode)' == '$(_FFmpegKitNetMacAssembliesWithCopyTrimMode)' ">false</_FFmpegKitNetMacAnyTrimmed>
+      <_FFmpegKitNetMacAnyTrimmed Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' == '' ">true</_FFmpegKitNetMacAnyTrimmed>
+
+      <Registrar Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' != 'true' ">partial-static</Registrar>
+      <Registrar Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' == 'true' And '$(_FFmpegKitNetMacTrimMode)' != 'full' And '$(_BundlerDebug)' != 'true' ">static</Registrar>
+    </PropertyGroup>
+  </Target>
 
 </Project>

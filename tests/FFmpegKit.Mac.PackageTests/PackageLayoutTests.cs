@@ -281,7 +281,7 @@ public class PackageLayoutTests
     {
         using var package = Packages.OpenPackage(variant);
 
-        // Without this, every Release consumer crashes at runtime with the managed-static
+        // Without this, untrimmed Release consumers can crash at runtime with the managed-static
         // registrar's missing __Registrar__ type - see FFmpegKit.Net.Mac.targets.
         var id = Packages.PackageId(variant);
         foreach (var folder in new[] { "build", "buildTransitive" })
@@ -289,8 +289,35 @@ public class PackageLayoutTests
             var entry = package.GetEntry($"{folder}/{id}.targets");
             Assert.True(entry is not null, $"{folder}/{id}.targets is not packed.");
 
-            using var reader = new StreamReader(entry!.Open());
-            Assert.Contains("partial-static", reader.ReadToEnd(), StringComparison.Ordinal);
+            using var stream = entry!.Open();
+            var project = System.Xml.Linq.XDocument.Load(stream).Root!;
+            var ns = project.Name.Namespace;
+
+            // Not at evaluation: an unconditional default there forced partial-static onto apps
+            // that trim, which then fail to link against the SDK's precompiled registrar
+            // (undefined _OBJC_CLASS_$_CIFilter) - every Release build of a `dotnet new macos` app.
+            var evaluationTime = project.Elements(ns + "PropertyGroup").SelectMany(group => group.Elements(ns + "Registrar"));
+            Assert.True(!evaluationTime.Any(), $"{folder}/{id}.targets sets Registrar at evaluation time.");
+
+            // In a target that runs once the SDK knows how much the app trims, right before either
+            // SDK generation reads the registrar, and only when the app has not chosen one.
+            var target = project.Elements(ns + "Target").SingleOrDefault(t =>
+                t.Descendants(ns + "Registrar").Any(r => r.Value.Trim() == "partial-static"));
+            Assert.True(target is not null, $"{folder}/{id}.targets has no target that defaults Registrar to partial-static.");
+
+            var beforeTargets = ((string?)target!.Attribute("BeforeTargets") ?? string.Empty).Split(';', StringSplitOptions.TrimEntries);
+            Assert.Contains("SelectRegistrar", beforeTargets);
+            Assert.Contains("_ComputeLinkerFeatures", beforeTargets);
+            Assert.Contains("_ComputeLinkMode", (string?)target.Attribute("DependsOnTargets") ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains("'$(Registrar)' == ''", (string?)target.Attribute("Condition") ?? string.Empty, StringComparison.Ordinal);
+
+            // partial-static only for apps that trim nothing; static only for partly trimmed
+            // Release builds; nothing else, so fully trimmed apps keep the SDK's own registrar.
+            var registrars = target.Descendants(ns + "Registrar")
+                .ToDictionary(r => r.Value.Trim(), r => (string?)r.Attribute("Condition") ?? string.Empty);
+            Assert.Equal(new[] { "partial-static", "static" }, registrars.Keys.Order(StringComparer.Ordinal));
+            Assert.Contains("'$(_FFmpegKitNetMacAnyTrimmed)' != 'true'", registrars["partial-static"], StringComparison.Ordinal);
+            Assert.Contains("'$(_FFmpegKitNetMacTrimMode)' != 'full'", registrars["static"], StringComparison.Ordinal);
         }
     }
 
