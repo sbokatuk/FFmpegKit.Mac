@@ -171,7 +171,13 @@ var probe = await FFprobeKit.GetMediaInformationAsync(path);
 Console.WriteLine(probe.MediaInformation?.Format);
 ```
 
-`Registrar`: the packages ship a small `.targets` that defaults consuming apps to the `partial-static` registrar. The .NET macOS SDK's Release default (`managed-static`) crashes at runtime on NuGet-delivered bindings with a missing `ObjCRuntime.__Registrar__` type; `partial-static` is fully supported and handles the binding correctly. Set `<Registrar>` in your app project yourself to override.
+`Registrar`: the packages ship a small `.targets` that picks the registrar for apps that do not set one, by how much the app trims:
+
+- **Nothing trimmed** (the macOS SDK's default): `partial-static`. Here the SDK's Release default from .NET 9 on, `managed-static`, has crashed at runtime on NuGet-delivered bindings with a missing `ObjCRuntime.__Registrar__` type ([dotnet/macios#21636](https://github.com/dotnet/macios/issues/21636)), and `partial-static` handles the binding correctly.
+- **Everything trimmed** (`TrimMode=full`, which `dotnet new macos` sets for Release): the SDK's own choice — `managed-static` in Release from .NET 9 on, `static` on .NET 8.
+- **Partly trimmed** (`TrimMode=partial`, or `LinkMode=SdkOnly`), in Release: `static`. `managed-static` crashes here the same way as for an untrimmed app on SDKs without the fix for that issue, such as the .NET 9 SDK's `net9.0-macos15.0` pack.
+
+`partial-static` does not work once the platform assembly is trimmed (see [Release build fails to link with `_OBJC_CLASS_$_CIFilter`](#release-build-fails-to-link-with-_objc_class__cifilter)). Set `<Registrar>` in your app project yourself to override any of these.
 
 Global log and statistics hooks take lambdas, and are cleared by name:
 
@@ -203,6 +209,27 @@ signing the app, so there is nothing FFmpegKit-specific to configure:
 - **Sandboxed / App Store builds**: FFmpeg reads and writes ordinary file paths, so the usual
   user-selected-file entitlements govern what commands can touch; the `Https*` variants only
   need `com.apple.security.network.client` if your commands actually fetch remote inputs.
+
+### Release build fails to link with `_OBJC_CLASS_$_CIFilter`
+
+Packages before `8.1.3.3` set the `partial-static` registrar for every app, including apps that trim. `dotnet new macos` trims in Release (`<TrimMode Condition="'$(Configuration)' == 'Release'">full</TrimMode>`), so a Release build of an app made from the template fails to link, for `net8.0-macos` and `net10.0-macos` alike. So does any app that sets `TrimMode` to `partial` or `full`, or `LinkMode` to `SdkOnly` or `Full`:
+
+```
+Undefined symbols for architecture arm64:
+  "_OBJC_CLASS_$_CIFilter", referenced from:
+      _OBJC_CLASS_$_CoreImage_CIAccordionFoldTransition in Microsoft.macOS.registrar.coreclr.a
+```
+
+`partial-static` links a registrar the SDK precompiled against the whole, untrimmed `Microsoft.macOS.dll`. It declares the strongly typed CoreImage filters as subclasses of `CIFilter`, and it finds the platform assembly's types by metadata token. Once the platform assembly is trimmed, the SDK links only the frameworks whose types survived, which leaves out CoreImage in an app that does not use it. The SDK itself only chooses `partial-static` when nothing is trimmed. Linking CoreImage yourself does not fix it: the app then links, but never calls its application delegate, because the tokens no longer match the trimmed assembly.
+
+From `8.1.3.3` on, the package sets `partial-static` only when nothing is trimmed (see `Registrar` under [Usage](#usage)). On an earlier version, choose the registrar yourself next to `TrimMode` — `managed-static` for `TrimMode=full`, as the template has it:
+
+```xml
+<TrimMode Condition="'$(Configuration)' == 'Release'">full</TrimMode>
+<Registrar Condition="'$(Configuration)' == 'Release'">managed-static</Registrar>
+```
+
+For `TrimMode=partial` or `LinkMode=SdkOnly`, use `static` instead. Or stop trimming by removing `TrimMode`, which keeps `partial-static`.
 
 ## Building
 
@@ -298,13 +325,14 @@ FFMPEGKIT_VARIANTS=Video dotnet test tests/FFmpegKit.Mac.PackageTests   # ...or 
 
 ```sh
 ./.github/scripts/run-host-tests.sh Video 8.1.3.1-local.1 net9.0-macos15.0
+./.github/scripts/run-host-tests.sh Video 8.1.3.1-local.1 net9.0-macos15.0 full   # trimmed, like a template app's Release build
 ```
 
 ## CI
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| [`pr.yml`](.github/workflows/pr.yml) | pull request | Builds and packs all 8 variants as `<version>-beta.<pr>.<run>`, runs package tests and the host smoke tests (net8 and net10 legs in parallel), then publishes the betas to nuget.org. Forked PRs build and test but skip publishing, since they cannot read secrets. |
+| [`pr.yml`](.github/workflows/pr.yml) | pull request | Builds and packs all 8 variants as `<version>-beta.<pr>.<run>`, runs package tests and the host smoke tests (net8 and net10, each untrimmed, with `TrimMode=partial` and with `TrimMode=full`, in parallel), then publishes the betas to nuget.org. Forked PRs build and test but skip publishing, since they cannot read secrets. |
 | [`release.yml`](.github/workflows/release.yml) | tag `v*` | Same build and tests at the tag's version, publishes to nuget.org, then creates a GitHub release with the changelog since the previous tag and links to every package. |
 
 Both call the reusable [`build.yml`](.github/workflows/build.yml), which runs on macOS — which is also where the smoke tests execute, since the runner itself is the target platform.
