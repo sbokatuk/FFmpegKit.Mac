@@ -4,8 +4,8 @@
 
 - .NET for **macOS** bindings (`net*-macos`, AppKit apps) over the native FFmpegKit `.xcframework` build. **Not Mac Catalyst** — see the hard rules.
 - One project, `src/FFmpegKit.Mac`, produces all eight packages `FFmpegKit.Net.<Variant>.Mac`; the variant is chosen with `-p:FFmpegKitBuildType=` (`Audio`, `Full`, `FullGpl`, `Https`, `HttpsGpl`, `Min`, `MinGpl`, `Video`).
-- Native binaries come from **`sk3llo/ffmpeg_kit_flutter`** releases (tag `<version>-<variant>`), not arthenica — that repository is archived with every release asset deleted. Each xcframework carries iOS device, iOS simulator and universal macOS slices; keep **only `macos-arm64_x86_64`**, strip the rest.
-- Versions are `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.2) + `FFmpegKitBindingRevision` (2) in `Directory.Build.props`. Bump the revision for binding or packaging changes, the native version only when rebinding a new FFmpeg line. **Not** comparable with the Android or iOS repositories' numbers.
+- Native binaries come from **`sk3llo/ffmpeg_kit_flutter`** releases (tag `<version>-<variant>`), not arthenica — that repository is archived with every release asset deleted. Each xcframework carries iOS device, iOS simulator and universal macOS slices; keep **only `macos-arm64_x86_64`**, strip the rest — and strip upstream's `dSYMs/` (shipped since 8.1.3, advertised as `DebugSymbolsPath`), which the macOS SDK never reads.
+- Versions are `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (1) in `Directory.Build.props`. Bump the revision for binding or packaging changes, the native version only when rebinding a new FFmpeg line. **Not** comparable with the Android or iOS repositories' numbers.
 - Mirror image of [`sbokatuk/FFmpegKit.iOS`](https://github.com/sbokatuk/FFmpegKit.iOS) over the same downloads. Copy patterns from it only where verified here — the registrar choice differs (below).
 
 ## Build and verify
@@ -13,10 +13,10 @@
 Prerequisites: macOS with Xcode, .NET 9 **and** 10 SDKs each with the `macos` workload (install each from a directory pinned by its own `global.json`), Python 3.
 
 ```sh
-./build/FetchXcFrameworks.sh                 # all variants (~1 GB); add "8.1.2 Video" for one
-./build/BuildNugets.sh                       # packs all 8 into ./artifacts (two passes, merged)
+./build/FetchXcFrameworks.sh                 # all variants (~1 GB); add "8.1.3 Video" for one
+./build/BuildNugets.sh 8.1.3.1-local.1       # packs all 8 into ./artifacts (two passes, merged)
 dotnet test tests/FFmpegKit.Mac.PackageTests
-./.github/scripts/run-host-tests.sh Video 8.1.2.2 net9.0-macos15.0
+./.github/scripts/run-host-tests.sh Video 8.1.3.1-local.1 net9.0-macos15.0
 ```
 
 - Single variant: `dotnet pack src/FFmpegKit.Mac/FFmpegKit.Mac.csproj -c Release -p:FFmpegKitBuildType=Video -p:FFmpegKitSdkBand=net9 -o artifacts`.
