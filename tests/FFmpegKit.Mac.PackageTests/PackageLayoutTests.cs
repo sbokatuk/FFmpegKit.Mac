@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace FFmpegKit.Mac.PackageTests;
 
@@ -296,6 +297,55 @@ public class PackageLayoutTests
 
     [Theory]
     [MemberData(nameof(Packages.Variants), MemberType = typeof(Packages))]
+    public void Package_warns_apps_below_the_frameworks_minimum_macos_version(string variant)
+    {
+        using var package = Packages.OpenPackage(variant);
+        var id = Packages.PackageId(variant);
+
+        // The FFMPEGKIT001 check comes in through a generated .props that imports it, packed beside
+        // the registrar .targets in both folders - see FFmpegKit.Net.Mac.MinimumOSVersion.targets.
+        string? reference = null;
+        foreach (var folder in new[] { "build", "buildTransitive" })
+        {
+            var check = ReadText(package, $"{folder}/FFmpegKit.Net.Mac.MinimumOSVersion.targets");
+            Assert.Contains("FFMPEGKIT001", check, StringComparison.Ordinal);
+            Assert.Contains("_FFmpegKitNetMacMinimumOSVersion", check, StringComparison.Ordinal);
+
+            var props = ReadText(package, $"{folder}/{id}.props");
+            Assert.Contains("FFmpegKit.Net.Mac.MinimumOSVersion.targets", props, StringComparison.Ordinal);
+
+            var declared = Regex.Match(
+                props,
+                "<_FFmpegKitNetMacMinimumOSVersion>([^<]+)</_FFmpegKitNetMacMinimumOSVersion>");
+            Assert.True(declared.Success, $"{folder}/{id}.props does not set _FFmpegKitNetMacMinimumOSVersion.");
+
+            reference ??= declared.Groups[1].Value;
+            Assert.Equal(reference, declared.Groups[1].Value);
+        }
+
+        // The value is read from the frameworks at pack time, so it must be exactly the highest
+        // LSMinimumSystemVersion the payload's frameworks declare - lower would let apps through
+        // that the frameworks do not support, higher would warn apps that are fine. The versioned
+        // bundle layout keeps each framework's real Info.plist under Versions/<x>/Resources/.
+        using var payload = Packages.OpenNativePayload(package, variant, PayloadTargetFramework);
+        var declaredByFrameworks = payload.Entries
+            .Where(e => e.FullName.Contains(".framework/", StringComparison.Ordinal))
+            .Where(e => e.FullName.EndsWith("/Resources/Info.plist", StringComparison.Ordinal))
+            .Select(e => Regex.Match(
+                new StreamReader(e.Open()).ReadToEnd(),
+                @"<key>LSMinimumSystemVersion</key>\s*<string>([^<]+)</string>"))
+            .Where(m => m.Success)
+            .Select(m => Version.Parse(m.Groups[1].Value))
+            .ToList();
+
+        // One per xcframework, so a layout change that hides them fails here rather than passing
+        // vacuously.
+        Assert.Equal(Packages.ExpectedXcFrameworks.Length, declaredByFrameworks.Count);
+        Assert.Equal(declaredByFrameworks.Max(), Version.Parse(reference!));
+    }
+
+    [Theory]
+    [MemberData(nameof(Packages.Variants), MemberType = typeof(Packages))]
     public void Package_ships_both_licence_texts_it_is_covered_by(string variant)
     {
         using var package = Packages.OpenPackage(variant);
@@ -347,6 +397,15 @@ public class PackageLayoutTests
             .ToList();
 
         Assert.Single(versions);
+    }
+
+    private static string ReadText(ZipArchive package, string entryName)
+    {
+        var entry = package.GetEntry(entryName);
+        Assert.True(entry is not null, $"The package is missing '{entryName}'.");
+
+        using var reader = new StreamReader(entry!.Open());
+        return reader.ReadToEnd();
     }
 
     /// <summary>The slice directory names an xcframework actually carries inside the payload.</summary>

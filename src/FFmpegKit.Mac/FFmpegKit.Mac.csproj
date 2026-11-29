@@ -171,6 +171,51 @@
     -->
     <None Include="FFmpegKit.Net.Mac.targets" Pack="true" PackagePath="build/$(PackageId).targets" />
     <None Include="FFmpegKit.Net.Mac.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
+
+    <!--
+      FFMPEGKIT001: warns consuming apps whose SupportedOSPlatformVersion is below what the bundled
+      frameworks require - see FFmpegKit.Net.Mac.MinimumOSVersion.targets for why. NuGet
+      auto-imports <PackageId>.props as well as .targets, so the check rides in on a generated
+      .props and leaves the registrar .targets above untouched. The .props carries the minimum read
+      from the frameworks being packed and imports the check by relative path. Packed into both
+      folders for the same reason as the registrar file.
+    -->
+    <None Include="$(IntermediateOutputPath)buildTransitive/$(PackageId).props" Pack="true" PackagePath="build/;buildTransitive/" Visible="false" />
+    <None Include="FFmpegKit.Net.Mac.MinimumOSVersion.targets" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
+
+  <!--
+    Reads the minimum macOS version from the frameworks actually being packed - the highest
+    LSMinimumSystemVersion any of them declares - rather than writing it down: upstream sets it
+    per release (8.1.2: 10.15, 8.1.3: 11.0), and an older line packed from its tag must carry its
+    own value. The macOS slice uses the versioned bundle layout, so the real Info.plist is under
+    Versions/<x>/Resources/ (find does not follow the Resources and Versions/Current symlinks, so
+    each framework is read once). plutil also reads binary plists, should upstream ever ship one.
+  -->
+  <Target Name="_StageMinimumOSVersionProps" BeforeTargets="_GetPackageFiles">
+    <Exec Command="find &quot;$(MSBuildProjectDirectory)/$(FFmpegKitLibsDirectory)&quot; -path '*.xcframework/macos-*/*.framework/Versions/*/Resources/Info.plist' -exec plutil -extract LSMinimumSystemVersion raw -o - {} \; | sort -t. -k1,1n -k2,2n -k3,3n | tail -1"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_FFmpegKitMacMinimumOSVersion" />
+    </Exec>
+
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(_FFmpegKitMacMinimumOSVersion)', '^\d+(\.\d+){1,2}$'))"
+           Text="Could not read LSMinimumSystemVersion from the frameworks in $(FFmpegKitLibsDirectory) (got '$(_FFmpegKitMacMinimumOSVersion)'); the FFMPEGKIT001 check needs it." />
+
+    <ItemGroup>
+      <_FFmpegKitMinimumOSVersionProps Include="&lt;Project&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;!-- Generated when this package was packed: the highest LSMinimumSystemVersion its FFmpegKit frameworks declare. --&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;PropertyGroup&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="    &lt;_FFmpegKitNetMacMinimumOSVersion&gt;$(_FFmpegKitMacMinimumOSVersion)&lt;/_FFmpegKitNetMacMinimumOSVersion&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;/PropertyGroup&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;Import Project=&quot;FFmpegKit.Net.Mac.MinimumOSVersion.targets&quot; /&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="&lt;/Project&gt;" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(IntermediateOutputPath)buildTransitive/$(PackageId).props"
+                      Lines="@(_FFmpegKitMinimumOSVersionProps)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+  </Target>
 
 </Project>
