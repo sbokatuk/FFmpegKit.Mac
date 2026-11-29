@@ -17,9 +17,11 @@
     an untrimmed app leaves the NuGet-delivered binding assembly alone. partial-static - the
     registrar the SDK precompiled for the platform assembly, plus dynamic registration for
     everything else - handles the binding correctly (verified by tests/FFmpegKit.Mac.HostTests)
-    and is what the SDK itself picks for untrimmed Debug builds.
+    and is what the SDK itself picks for untrimmed Debug builds (unless MarshalManagedExceptionMode
+    is changed, which this file has never looked at).
 
-    Everything trimmed (TrimMode=full, which `dotnet new macos` sets for Release): the SDK's own
+    Everything trimmed (TrimMode=full, or its old name 'link'; `dotnet new macos` sets full for
+    Release): the SDK's own
     choice - managed-static in Release from the .NET 9 SDK on, static in the .NET 8 one. Every
     assembly goes through ILLink, the binding included, so managed-static works (the trimmed
     host-test legs in CI prove it). partial-static does not: the precompiled registrar
@@ -43,16 +45,20 @@
     code for every assembly at build time and the .NET 8 SDK's default here, works on all of
     them. Debug builds keep the SDK's choice (dynamic once anything is trimmed), which works.
 
+    NativeAOT is left alone whatever it trims: managed-static is the only registrar the SDK
+    accepts there.
+
     How much is trimmed is only known once the SDK has worked out its link mode
     (_ComputeLinkMode), which is after this file is imported, so the choice is made in a target
     rather than at evaluation. It runs immediately before the SDK reads the registrar:
     SelectRegistrar from the .NET 9 macOS SDK on, _ComputeLinkerFeatures in the .NET 8 one, which
-    has no SelectRegistrar. Neither runs when a class library builds, so neither does this.
+    has no SelectRegistrar. Like the SDK's own SelectRegistrar, it only acts for projects that
+    produce an app bundle (apps and app extensions), not for class libraries.
   -->
   <Target Name="_FFmpegKitNetMacSelectRegistrar"
           BeforeTargets="SelectRegistrar;_ComputeLinkerFeatures"
           DependsOnTargets="_ComputeLinkMode"
-          Condition=" '$(Registrar)' == '' ">
+          Condition=" '$(Registrar)' == '' And '$(_UseNativeAot)' != 'true' And '$(_CanOutputAppBundle)' == 'true' ">
     <PropertyGroup>
       <!-- The trim mode the link mode resolves to, the way the SDK resolves it. -->
       <_FFmpegKitNetMacTrimMode Condition=" '$(_LinkMode)' == 'None' ">copy</_FFmpegKitNetMacTrimMode>
@@ -73,7 +79,7 @@
       <_FFmpegKitNetMacAnyTrimmed Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' == '' ">true</_FFmpegKitNetMacAnyTrimmed>
 
       <Registrar Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' != 'true' ">partial-static</Registrar>
-      <Registrar Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' == 'true' And '$(_FFmpegKitNetMacTrimMode)' != 'full' And '$(_BundlerDebug)' != 'true' ">static</Registrar>
+      <Registrar Condition=" '$(_FFmpegKitNetMacAnyTrimmed)' == 'true' And '$(_FFmpegKitNetMacTrimMode)' != 'full' And '$(_FFmpegKitNetMacTrimMode)' != 'link' And '$(_BundlerDebug)' != 'true' ">static</Registrar>
     </PropertyGroup>
   </Target>
 

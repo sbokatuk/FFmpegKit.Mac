@@ -309,7 +309,10 @@ public class PackageLayoutTests
             Assert.Contains("SelectRegistrar", beforeTargets);
             Assert.Contains("_ComputeLinkerFeatures", beforeTargets);
             Assert.Contains("_ComputeLinkMode", (string?)target.Attribute("DependsOnTargets") ?? string.Empty, StringComparison.Ordinal);
-            Assert.Contains("'$(Registrar)' == ''", (string?)target.Attribute("Condition") ?? string.Empty, StringComparison.Ordinal);
+            var condition = (string?)target.Attribute("Condition") ?? string.Empty;
+            Assert.Contains("'$(Registrar)' == ''", condition, StringComparison.Ordinal);
+            // NativeAOT accepts only managed-static, so the package must not choose there.
+            Assert.Contains("'$(_UseNativeAot)' != 'true'", condition, StringComparison.Ordinal);
 
             // partial-static only for apps that trim nothing; static only for partly trimmed
             // Release builds; nothing else, so fully trimmed apps keep the SDK's own registrar.

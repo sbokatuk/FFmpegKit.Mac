@@ -212,7 +212,7 @@ signing the app, so there is nothing FFmpegKit-specific to configure:
 
 ### Release build fails to link with `_OBJC_CLASS_$_CIFilter`
 
-Packages before `8.1.3.3` set the `partial-static` registrar for every app, including apps that trim. `dotnet new macos` trims in Release (`<TrimMode Condition="'$(Configuration)' == 'Release'">full</TrimMode>`), so a Release build of an app made from the template fails to link, for `net8.0-macos` and `net10.0-macos` alike. So does any app that sets `TrimMode` to `partial` or `full`, or `LinkMode` to `SdkOnly` or `Full`:
+Packages before `8.1.3.3` set the `partial-static` registrar for every app, including apps that trim. `dotnet new macos` trims in Release (`<TrimMode Condition="'$(Configuration)' == 'Release'">full</TrimMode>`), so a Release build of an app made from the template of the .NET 9 or 10 SDK fails to link, whether it targets `net8.0-macos`, `net9.0-macos` or `net10.0-macos`. So does any app that sets `TrimMode` to `partial` or `full`, or `LinkMode` to `SdkOnly` or `Full`:
 
 ```
 Undefined symbols for architecture arm64:
