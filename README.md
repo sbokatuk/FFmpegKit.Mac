@@ -176,6 +176,7 @@ Console.WriteLine(probe.MediaInformation?.Format);
 - **Nothing trimmed** (the macOS SDK's default): `partial-static`. Here the SDK's Release default from .NET 9 on, `managed-static`, has crashed at runtime on NuGet-delivered bindings with a missing `ObjCRuntime.__Registrar__` type ([dotnet/macios#21636](https://github.com/dotnet/macios/issues/21636)), and `partial-static` handles the binding correctly.
 - **Everything trimmed** (`TrimMode=full`, which `dotnet new macos` sets for Release): the SDK's own choice — `managed-static` in Release from .NET 9 on, `static` on .NET 8.
 - **Partly trimmed** (`TrimMode=partial`, or `LinkMode=SdkOnly`), in Release: `static`. `managed-static` crashes here the same way as for an untrimmed app on SDKs without the fix for that issue, such as the .NET 9 SDK's `net9.0-macos15.0` pack.
+- **NativeAOT** (`PublishAot=true`): the SDK's own choice, `managed-static`, the only registrar it accepts. Packages before `8.1.3.3` set `partial-static` here too, which failed every NativeAOT publish with "The only valid registrar when using NativeAOT is 'managed-static'".
 
 `partial-static` does not work once the platform assembly is trimmed (see [Release build fails to link with `_OBJC_CLASS_$_CIFilter`](#release-build-fails-to-link-with-_objc_class__cifilter)). Set `<Registrar>` in your app project yourself to override any of these.
 
