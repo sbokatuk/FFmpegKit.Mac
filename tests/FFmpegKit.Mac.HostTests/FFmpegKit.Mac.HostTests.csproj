@@ -33,4 +33,14 @@
     <PackageReference Include="FFmpegKit.Net.$(FFmpegKitVariant).Mac" Version="$(FFmpegKitPackageVersion)" />
   </ItemGroup>
 
+  <!--
+    Puts the registrar and trim mode this build ended up with into the log, since the package
+    chooses the registrar by how much the app trims (see FFmpegKit.Net.Mac.targets) and CI runs
+    untrimmed, TrimMode=partial and TrimMode=full. Registrar is empty on the .NET 8 SDK when the
+    package leaves the choice to it: that SDK's linker picks the registrar itself.
+  -->
+  <Target Name="_ReportRegistrar" AfterTargets="_ComputeLinkerArguments">
+    <Message Importance="high" Text="FFmpegKit host tests: Registrar='$(Registrar)' TrimMode='$(TrimMode)' RuntimeIdentifier='$(RuntimeIdentifier)'" />
+  </Target>
+
 </Project>
