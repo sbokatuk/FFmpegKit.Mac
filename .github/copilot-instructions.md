@@ -5,7 +5,7 @@
 - .NET for **macOS** bindings (`net*-macos`, AppKit apps) over the native FFmpegKit `.xcframework` build. **Not Mac Catalyst** — see the hard rules.
 - One project, `src/FFmpegKit.Mac`, produces all eight packages `FFmpegKit.Net.<Variant>.Mac`; the variant is chosen with `-p:FFmpegKitBuildType=` (`Audio`, `Full`, `FullGpl`, `Https`, `HttpsGpl`, `Min`, `MinGpl`, `Video`).
 - Native binaries come from **`sk3llo/ffmpeg_kit_flutter`** releases (tag `<version>-<variant>`), not arthenica — that repository is archived with every release asset deleted. Each xcframework carries iOS device, iOS simulator and universal macOS slices; keep **only `macos-arm64_x86_64`**, strip the rest — and strip upstream's `dSYMs/` (shipped since 8.1.3, advertised as `DebugSymbolsPath`), which the macOS SDK never reads.
-- Versions are `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (2) in `Directory.Build.props`. Bump the revision for binding or packaging changes, the native version only when rebinding a new FFmpeg line. **Not** comparable with the Android or iOS repositories' numbers.
+- Versions are `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (3) in `Directory.Build.props`. Bump the revision for binding or packaging changes, the native version only when rebinding a new FFmpeg line. **Not** comparable with the Android or iOS repositories' numbers.
 - Mirror image of [`sbokatuk/FFmpegKit.iOS`](https://github.com/sbokatuk/FFmpegKit.iOS) over the same downloads. Copy patterns from it only where verified here — the registrar choice differs (below).
 
 ## Build and verify
