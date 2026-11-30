@@ -5,7 +5,7 @@
 - .NET for **macOS** bindings (`net*-macos`, AppKit apps) over the native FFmpegKit `.xcframework` build. **Not Mac Catalyst** — see the hard rules.
 - One project, `src/FFmpegKit.Mac`, produces all eight packages `FFmpegKit.Net.<Variant>.Mac`; the variant is chosen with `-p:FFmpegKitBuildType=` (`Audio`, `Full`, `FullGpl`, `Https`, `HttpsGpl`, `Min`, `MinGpl`, `Video`).
 - Native binaries come from **`sk3llo/ffmpeg_kit_flutter`** releases (tag `<version>-<variant>`), not arthenica — that repository is archived with every release asset deleted. Each xcframework carries iOS device, iOS simulator and universal macOS slices; keep **only `macos-arm64_x86_64`**, strip the rest — and strip upstream's `dSYMs/` (shipped since 8.1.3, advertised as `DebugSymbolsPath`), which the macOS SDK never reads.
-- Versions are `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (1) in `Directory.Build.props`. Bump the revision for binding or packaging changes, the native version only when rebinding a new FFmpeg line. **Not** comparable with the Android or iOS repositories' numbers.
+- Versions are `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (2) in `Directory.Build.props`. Bump the revision for binding or packaging changes, the native version only when rebinding a new FFmpeg line. **Not** comparable with the Android or iOS repositories' numbers.
 - Mirror image of [`sbokatuk/FFmpegKit.iOS`](https://github.com/sbokatuk/FFmpegKit.iOS) over the same downloads. Copy patterns from it only where verified here — the registrar choice differs (below).
 
 ## Build and verify
@@ -26,7 +26,7 @@ dotnet test tests/FFmpegKit.Mac.PackageTests
 
 ## Layout
 
-- `src/FFmpegKit.Mac/` — `ApiDefinition.cs`, `Structs.cs` (generated, reconciled by hand), `Additions/` (hand-written async wrappers and `Ergonomics.cs`), `FFmpegKit.Net.Mac.targets` (registrar workaround), untracked `libs/`.
+- `src/FFmpegKit.Mac/` — `ApiDefinition.cs`, `Structs.cs` (generated, reconciled by hand), `Additions/` (hand-written async wrappers and `Ergonomics.cs`), `FFmpegKit.Net.Mac.targets` (registrar workaround), `FFmpegKit.Net.Mac.MinimumOSVersion.targets` (`FFMPEGKIT001`), untracked `libs/`.
 - `build/` — `FetchXcFrameworks.sh`, `BuildNugets.sh`, `merge-packages.py`, `check-upstream.sh`, `upstream.tsv`, `icon.png`.
 - `tests/FFmpegKit.Mac.PackageTests` (runs anywhere), `tests/FFmpegKit.Mac.HostTests` (runs on this Mac), driven by `.github/scripts/run-host-tests.sh`.
 - `samples/FFmpegKit.Mac.Example` — native AppKit exe; deliberately outside `FFmpegKit.sln`, like a real consumer it restores the packed nupkg.
@@ -51,7 +51,7 @@ dotnet test tests/FFmpegKit.Mac.PackageTests
 
 ## Testing
 
-- Run `dotnet test tests/FFmpegKit.Mac.PackageTests` before every pull request; scope iterations with `FFMPEGKIT_VARIANTS=Video`. It asserts per-TFM assemblies, all eight xcframeworks with **exactly one macOS slice each** (shape, not slice names — upstream renames them), manifests matching the shipped slices, the GPL/LGPL split against the actual binaries, the registrar `.targets`, licence texts and nuspec metadata.
+- Run `dotnet test tests/FFmpegKit.Mac.PackageTests` before every pull request; scope iterations with `FFMPEGKIT_VARIANTS=Video`. It asserts per-TFM assemblies, all eight xcframeworks with **exactly one macOS slice each** (shape, not slice names — upstream renames them), manifests matching the shipped slices, the GPL/LGPL split against the actual binaries, the registrar `.targets`, the `FFMPEGKIT001` minimum matching the frameworks, licence texts and nuspec metadata.
 - Run the host tests whenever you touch `NativeReference`s, `Additions/` or `FFmpegKit.Net.Mac.targets`. They build a real app against the packed nupkg and run FFmpeg on this Mac — no simulator or device exists for this platform.
 
 ## Hard rules
@@ -60,6 +60,7 @@ dotnet test tests/FFmpegKit.Mac.PackageTests
 - Never skip or weaken the `checksums.json` verification, the AppleDouble/`__MACOSX` cleanup or the non-macOS slice stripping in `FetchXcFrameworks.sh`.
 - Never reintroduce Mac Catalyst target frameworks or claim Catalyst support: **no live source publishes Catalyst slices**, and the pre-`8.1.2.1` `6.0.0.1-beta1` Catalyst packages are frozen history. This is a recurring support question — answer it, do not "fix" it.
 - Never drop the `partial-static` registrar default for untrimmed apps or its packing into both `build/` and `buildTransitive/` without HostTests proof; the SDK's Release CoreCLR default `managed-static` has crashed there with a missing `ObjCRuntime.__Registrar__`. Never extend it to apps that trim, or move it back to evaluation time: the SDK's precompiled registrar only works with an untrimmed platform assembly, and a trimmed app — every `dotnet new macos` Release build — fails to link with an undefined `_OBJC_CLASS_$_CIFilter`. Linking CoreImage is not a fix: the app links, then never calls its delegate. Keep `static` for partly trimmed Release builds (`TrimMode=partial`, `LinkMode=SdkOnly`): `managed-static` crashes there the same way on SDKs without the fix for dotnet/macios#21636. The iOS repository chooses `dynamic` — do not copy that here.
+- Never drop `FFMPEGKIT001` or hard-code its minimum: `_StageMinimumOSVersionProps` reads the highest `LSMinimumSystemVersion` from the frameworks being packed and generates `<PackageId>.props` (packed into `build/` and `buildTransitive/`), which imports `FFmpegKit.Net.Mac.MinimumOSVersion.targets`. Keep the check out of the registrar `.targets`, keep it gated to apps and app extensions, and keep the code identical to FFmpegKit.Android's minimum-API warning.
 - Never rename `Ffmpegkit.Mac` or root a namespace at `FFmpegKit`; `FFmpegKit.Execute(...)` would resolve the namespace and stop compiling.
 - Keep the per-variant licence expressions (`MIT AND LGPL-3.0-only`, `MIT AND GPL-3.0-only` for `-Gpl`) and both packed licence texts exact.
 - Never unpin the TFM platform versions, pack a band with the wrong SDK, or hand-edit merged packages — fix `build/merge-packages.py` instead.

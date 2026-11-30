@@ -1,0 +1,53 @@
+<Project>
+
+  <!--
+    Imported into consuming projects by the package's build/ and buildTransitive/<PackageId>.props,
+    which is generated at pack time and sets _FFmpegKitNetMacMinimumOSVersion to the highest
+    LSMinimumSystemVersion the bundled frameworks declare (see _StageMinimumOSVersionProps in
+    FFmpegKit.Mac.csproj). It is read from the frameworks rather than written down here because
+    upstream decides it per release - 8.1.2 declared 10.15, 8.1.3 declares 11.0 - and the same
+    sources pack older lines from their tags.
+
+    Nothing else in the toolchain points the mismatch out: an app whose SupportedOSPlatformVersion
+    is below the frameworks' minimum builds, links and declares that lower LSMinimumSystemVersion
+    without a single warning, while embedding frameworks that are not built for those macOS
+    versions. Today only net8.0-macos apps can get there - the .NET 9 and 10 macOS SDKs refuse
+    anything below 12.0 - but the check does not assume that. FFMPEGKIT001 surfaces it at build
+    time. The code matches FFmpegKit.Android's check for the same kind of mismatch (minSdk below
+    the native libraries' 24), so an app referencing both platforms through FFmpegKit.Net can
+    suppress it with one NoWarn entry.
+
+    A warning, not an error, so an app that knowingly keeps a lower deployment target can add
+    FFMPEGKIT001 to NoWarn.
+
+    Defined in a file imported from .props rather than .targets: <PackageId>.targets is the
+    registrar default (FFmpegKit.Net.Mac.targets), which stays exactly as it is. A target's
+    condition and body are evaluated when it runs, after the app project has set
+    SupportedOSPlatformVersion, so importing it early changes nothing.
+
+    Gated to apps and app extensions: a class library's SupportedOSPlatformVersion does not decide
+    what an app runs on. Skipped in design-time builds.
+
+    Runs before PrepareForBuild, as in the Android check, so it is reported even when a later step
+    fails - and also before _RunRidSpecificBuild, for universal builds, which the macOS SDK makes
+    the default for Release (RuntimeIdentifiers=osx-x64;osx-arm64). There the outer build's
+    BuildDependsOn is replaced by one that dispatches a full build per runtime identifier
+    (_RunRidSpecificBuild) and merges the results. Most SDK packs still reach PrepareForBuild in
+    that outer build, because _RunRidSpecificBuild resolves references first, but the one behind
+    net8.0-macos14.0 (Microsoft.macOS.Sdk.net8.0_14.0) does not - and net8.0-macos apps are the
+    ones that can be below 11.0, so without this hook their default Release build would never
+    warn. Do not drop it to match the iOS check: the iOS packs that package supports all resolve
+    references there. The inner builds set _IsMultiRidBuild and are skipped, so a universal build
+    warns once rather than once per runtime identifier.
+  -->
+  <Target Name="_FFmpegKitNetMacMinimumOSVersionCheck"
+          BeforeTargets="PrepareForBuild;_RunRidSpecificBuild"
+          Condition=" $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos' and ('$(OutputType)' == 'Exe' or '$(IsAppExtension)' == 'true') and '$(_IsMultiRidBuild)' != 'true' and '$(DesignTimeBuild)' != 'true' ">
+
+    <Warning Code="FFMPEGKIT001"
+             Condition=" '$(SupportedOSPlatformVersion)' != '' and '$(_FFmpegKitNetMacMinimumOSVersion)' != '' and $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '$(_FFmpegKitNetMacMinimumOSVersion)')) "
+             Text="FFmpegKit's native frameworks require macOS $(_FFmpegKitNetMacMinimumOSVersion) or later, but SupportedOSPlatformVersion is $(SupportedOSPlatformVersion): the app would claim to support macOS versions the frameworks are not built for. Raise SupportedOSPlatformVersion to $(_FFmpegKitNetMacMinimumOSVersion), use an FFmpegKit.Net.*.Mac version whose frameworks support your minimum, or add FFMPEGKIT001 to NoWarn." />
+
+  </Target>
+
+</Project>

@@ -19,7 +19,7 @@ This repository contains .NET bindings on top of the FFmpegKit `.xcframework` bu
 
 Packages target `net8.0-macos14.0`, `net9.0-macos15.0` and `net10.0-macos26.0`.
 
-**Apps need macOS 11.0 or later** from `8.1.3.1` on. That is the minimum the FFmpegKit 8.1.3 frameworks themselves declare — upstream raised it from 10.15, both in each framework's `LSMinimumSystemVersion` and in the Intel half of the universal binary (the Apple-silicon half was always 11.0). It only matters for `net8.0-macos` apps: the .NET 9 and 10 macOS SDKs already require 12.0. `8.1.2.2` is the last version for macOS 10.15.
+**Apps need macOS 11.0 or later** from `8.1.3.1` on. That is the minimum the FFmpegKit 8.1.3 frameworks themselves declare — upstream raised it from 10.15, both in each framework's `LSMinimumSystemVersion` and in the Intel half of the universal binary (the Apple-silicon half was always 11.0). It only matters for `net8.0-macos` apps: the .NET 9 and 10 macOS SDKs already require 12.0. `8.1.2.2` is the last version for macOS 10.15. From `8.1.3.2` on, an app whose `SupportedOSPlatformVersion` is below that minimum gets build warning `FFMPEGKIT001` — see [Build warning `FFMPEGKIT001`](#build-warning-ffmpegkit001).
 
 > **These packages supersede the `6.0.0.1-beta1` prereleases published under the same ids.** Those were **Mac Catalyst** bindings (`net*-maccatalyst` target frameworks) generated from arthenica's FFmpeg 6.0 xcframeworks. No live source publishes Catalyst slices any more — arthenica is archived with its release assets deleted — so from `8.1.2.1` on, `FFmpegKit.Net.<Variant>.Mac` means **native macOS** (`net*-macos`, AppKit apps). If you need Catalyst, the old betas remain on nuget.org, frozen at FFmpeg 6.0.
 
@@ -192,6 +192,18 @@ held by FFmpegKit until cleared, so anything they capture stays alive too.
 
 More examples and usage can be found in the [original FFmpegKit wiki](https://github.com/arthenica/ffmpeg-kit/wiki/MacOS). That repository is archived, but the Objective-C API it documents is the one these bindings expose, so it remains the reference.
 
+### Build warning `FFMPEGKIT001`
+
+The FFmpegKit frameworks in each package declare a minimum macOS version (11.0 from `8.1.3.1` on). An app whose `SupportedOSPlatformVersion` is lower otherwise builds without complaint, and declares that lower minimum while embedding frameworks that are not built for it. From `8.1.3.2` on, the package reads the minimum from the frameworks when it is packed and warns app projects and app extensions that are below it:
+
+```
+warning FFMPEGKIT001: FFmpegKit's native frameworks require macOS 11.0 or later, but SupportedOSPlatformVersion is 10.15: ...
+```
+
+Only `net8.0-macos` apps that set `SupportedOSPlatformVersion` below 11.0 can see it: the .NET 9 and 10 macOS SDKs require 12.0, and when the property is not set the SDK uses the target platform version (14.0 for `net8.0-macos14.0`). The check ships in `buildTransitive/`, so an app that references the package only through a class library is covered too. Universal builds — the macOS SDK's default for Release — warn once, not once per runtime identifier. Class libraries themselves are not warned, because their minimum does not decide what an app runs on.
+
+Raise `SupportedOSPlatformVersion` to the version in the message, or stay on `8.1.2.2` for macOS 10.15. If you keep a lower minimum deliberately, add `FFMPEGKIT001` to `NoWarn`. [FFmpegKit.Android](https://github.com/sbokatuk/FFmpegKit.Android) uses the same code for its minimum-API check, so one `NoWarn` entry covers both platforms.
+
 ### Signing, hardened runtime and notarization
 
 The packages ship unsigned FFmpegKit `.framework`s. The .NET macOS SDK embeds them under
@@ -314,7 +326,7 @@ to restore it against. CI compile-checks it against the freshly packed package o
 
 ## Tests
 
-**Package tests** run anywhere and inspect the packed `.nupkg` files — assembly present for every target framework, all eight xcframeworks with exactly one macOS slice each, manifests consistent with the slices actually shipped, the GPL/LGPL split matching what the binaries contain, the registrar workaround `.targets` present, and nuspec metadata:
+**Package tests** run anywhere and inspect the packed `.nupkg` files — assembly present for every target framework, all eight xcframeworks with exactly one macOS slice each, manifests consistent with the slices actually shipped, the GPL/LGPL split matching what the binaries contain, the registrar workaround `.targets` present, the `FFMPEGKIT001` minimum matching what the frameworks declare, and nuspec metadata:
 
 ```sh
 ./build/BuildNugets.sh 8.1.3.1-local.1       # produce ./artifacts first
