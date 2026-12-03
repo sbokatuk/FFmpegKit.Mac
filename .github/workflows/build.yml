@@ -212,7 +212,8 @@ jobs:
               -p:FFmpegKitVersion="${{ inputs.version }}" )
 
   e2e:
-    name: host smoke test (${{ matrix.target-framework }})
+    # The untrimmed legs keep their original names; the trimmed ones append the trim mode.
+    name: host smoke test (${{ matrix.target-framework }}${{ matrix.trim-mode != '' && format(', TrimMode={0}', matrix.trim-mode) || '' }})
     if: ${{ inputs.verify }}
     timeout-minutes: 45
     needs: pack
@@ -223,6 +224,12 @@ jobs:
       fail-fast: false
       matrix:
         target-framework: ${{ fromJSON(inputs.e2e-target-frameworks) }}
+        # The package's .targets picks a different registrar for each (see
+        # FFmpegKit.Net.Mac.targets): untrimmed ('', the macOS SDK's default) gets partial-static;
+        # 'full', what `dotnet new macos` sets for Release, keeps the SDK's own (managed-static
+        # from .NET 9 on, static on .NET 8); 'partial' gets static. Forcing partial-static onto
+        # trimmed apps is what broke every Release build of a template app, so all three run.
+        trim-mode: ['', 'full', 'partial']
     steps:
       - uses: actions/checkout@v4
 
@@ -253,13 +260,13 @@ jobs:
           path: artifacts
 
       - name: Run smoke tests on the runner
-        run: ./.github/scripts/run-host-tests.sh "${{ inputs.e2e-variant }}" "${{ inputs.version }}" "${{ matrix.target-framework }}"
+        run: ./.github/scripts/run-host-tests.sh "${{ inputs.e2e-variant }}" "${{ inputs.version }}" "${{ matrix.target-framework }}" "${{ matrix.trim-mode }}"
 
       - name: Upload host test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: host-test-logs-${{ matrix.target-framework }}
+          name: host-test-logs-${{ matrix.target-framework }}${{ matrix.trim-mode != '' && format('-trim-{0}', matrix.trim-mode) || '' }}
           path: host-tests.log
           if-no-files-found: ignore
           retention-days: 7

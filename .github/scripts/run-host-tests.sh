@@ -5,11 +5,17 @@ set -euo pipefail
 # on this Mac - macOS is the target platform, so no simulator or device is involved. The app
 # prints its verdict to stdout; this script turns that into an exit code.
 #
-# Usage: run-host-tests.sh [VARIANT] VERSION [TARGET_FRAMEWORK]
+# Usage: run-host-tests.sh [VARIANT] VERSION [TARGET_FRAMEWORK] [TRIM_MODE]
+#
+# TRIM_MODE is passed on as -p:TrimMode= (e.g. 'full', what `dotnet new macos` sets for Release).
+# Left empty, nothing is trimmed, which is the macOS SDK's default. The package picks a different
+# registrar for untrimmed, 'partial' and 'full' builds (see FFmpegKit.Net.Mac.targets in
+# src/FFmpegKit.Mac), so CI runs all three.
 
 VARIANT="${1:-Video}"
 VERSION="${2:?a package version is required}"
 TARGET_FRAMEWORK="${3:-net10.0-macos26.0}"
+TRIM_MODE="${4:-}"
 
 LOG_FILE="host-tests.log"
 # CI runners are Apple silicon. Override for an Intel machine.
@@ -45,13 +51,22 @@ printf '{ "sdk": { "version": "%s", "rollForward": "latestFeature" } }\n' "${sdk
 package_id="ffmpegkit.net.$(printf '%s' "${VARIANT}" | tr '[:upper:]' '[:lower:]').mac"
 rm -rf "${HOME}/.nuget/packages/${package_id}/${VERSION}"
 
-echo "==> building host tests (variant=${VARIANT}, version=${VERSION}, tfm=${TARGET_FRAMEWORK}, sdk=${sdk_version})"
+trim_args=()
+if [ -n "${TRIM_MODE}" ]; then
+    trim_args=("-p:TrimMode=${TRIM_MODE}")
+fi
+
+echo "==> building host tests (variant=${VARIANT}, version=${VERSION}, tfm=${TARGET_FRAMEWORK}, sdk=${sdk_version}, trim=${TRIM_MODE:-none})"
+# The trimmed and untrimmed builds share bin/ and obj/; start clean so one never links against
+# the other's intermediate output.
+rm -rf "${REPO_ROOT}/tests/FFmpegKit.Mac.HostTests/bin" "${REPO_ROOT}/tests/FFmpegKit.Mac.HostTests/obj"
 ( cd "${SDK_DIR}" && dotnet build "${PROJECT}" \
     --configuration Release \
     -p:FFmpegKitVariant="${VARIANT}" \
     -p:FFmpegKitPackageVersion="${VERSION}" \
     -p:FFmpegKitDeviceTargetFramework="${TARGET_FRAMEWORK}" \
-    -p:RuntimeIdentifier="${HOST_RID}" )
+    -p:RuntimeIdentifier="${HOST_RID}" \
+    ${trim_args[@]+"${trim_args[@]}"} )
 
 APP_PATH="$(find "${REPO_ROOT}/tests/FFmpegKit.Mac.HostTests/bin/Release/${TARGET_FRAMEWORK}/${HOST_RID}" \
     -maxdepth 1 -name '*.app' -print -quit)"
